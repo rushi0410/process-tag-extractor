@@ -1,0 +1,2 @@
+# Tag Extractor needs nothing beyond the Python standard library.
+# (tkinter, used for the Browse buttons, ships with the python.org Windows/macOS installers.)

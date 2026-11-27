@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tag Extractor</title>
+<style>
+:root{
+  --paper:#EEF2F4; --panel:#FFFFFF; --ink:#16252E; --muted:#5A6B75; --rule:#D3DCE1;
+  --accent:#0B6E8A; --accent-ink:#FFFFFF; --accent-soft:#DCEEF3;
+  --ok:#2A7A4B; --ok-soft:#DDF0E4; --bad:#B0442C; --bad-soft:#F8E3DD; --warn-soft:#FBF0D5; --warn:#935F00;
+  --field:#F8FAFB; --shadow:0 1px 0 rgba(22,37,46,.04);
+  --mono:ui-monospace,"Cascadia Mono","SF Mono",Consolas,"Liberation Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --paper:#10191E; --panel:#17232A; --ink:#E4ECEF; --muted:#8FA2AC; --rule:#2B3B44;
+    --accent:#4FB4D1; --accent-ink:#08242D; --accent-soft:#17323B;
+    --ok:#6CCB92; --ok-soft:#173326; --bad:#F09279; --bad-soft:#3A211B; --warn-soft:#3A3217; --warn:#E6B450;
+    --field:#101B20;
+  }
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{scroll-padding-bottom:140px}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 var(--sans);-webkit-font-smoothing:antialiased}
+header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;
+  max-width:1040px;margin:0 auto;padding:28px 24px 8px}
+h1{font-size:26px;line-height:1.15;margin:0;font-weight:650;letter-spacing:-.01em}
+.sub{color:var(--muted);margin:4px 0 0;max-width:60ch}
+.chip{font-size:13px;padding:4px 10px;border:1px solid var(--rule);border-radius:999px;background:var(--panel);color:var(--muted);white-space:nowrap}
+.chip.ok{color:var(--ok);border-color:var(--ok)}
+.chip.bad{color:var(--bad);border-color:var(--bad)}
+main{max-width:1040px;margin:0 auto;padding:8px 24px 180px}
+.banner{background:var(--bad-soft);border:1px solid var(--bad);color:var(--ink);padding:12px 16px;border-radius:6px;margin:12px 0}
+.banner code{font-family:var(--mono)}
+.step{display:grid;grid-template-columns:44px 1fr;gap:0 18px;margin-top:20px}
+.rail{display:flex;flex-direction:column;align-items:center}
+.stepn{width:34px;height:34px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-weight:650}
+.rail::after{content:"";flex:1;width:2px;background:var(--rule);margin-top:6px}
+.step:last-of-type .rail::after{display:none}
+.step.locked .stepn{background:var(--rule);color:var(--muted)}
+.card{background:var(--panel);border:1px solid var(--rule);border-radius:8px;padding:20px 22px;box-shadow:var(--shadow);margin-bottom:8px}
+.step.locked .card{opacity:.62}
+h2{font-size:18px;margin:0 0 2px;font-weight:650}
+.lead{margin:0 0 16px;color:var(--muted)}
+label{display:block;font-weight:600;font-size:14px;margin:0 0 4px}
+.hint{font-weight:400;color:var(--muted);font-size:13px;display:block;margin-top:2px}
+.field{margin-bottom:14px}
+.row{display:flex;gap:8px}
+input[type=text],input[type=number],select,textarea{width:100%;padding:8px 10px;border:1px solid var(--rule);border-radius:6px;background:var(--field);color:var(--ink);font:inherit}
+input.path,input.mono,textarea.path{font-family:var(--mono);font-size:13.5px}
+textarea{resize:vertical;line-height:1.4}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button{font:inherit;cursor:pointer;border-radius:6px;padding:8px 14px;border:1px solid var(--rule);background:var(--panel);color:var(--ink)}
+button:hover:not(:disabled){border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+button.primary:hover:not(:disabled){filter:brightness(1.08)}
+button:disabled{opacity:.5;cursor:not-allowed}
+button.link{border:none;background:none;color:var(--accent);padding:4px 0;text-decoration:underline}
+.grid{display:grid;gap:12px 16px}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media (max-width:720px){.g2,.g3,.g4{grid-template-columns:1fr 1fr}.step{grid-template-columns:30px 1fr;gap:0 10px}.stepn{width:28px;height:28px}}
+.check{display:flex;gap:8px;align-items:flex-start;font-weight:400;margin:6px 0}
+.check input{margin-top:4px}
+details{margin:6px 0 14px;border:1px solid var(--rule);border-radius:6px;padding:8px 12px;background:var(--field)}
+summary{cursor:pointer;font-weight:600;font-size:14px}
+details .grid{margin-top:12px}
+.actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:6px}
+.subfield{margin:2px 0 14px 26px;padding-left:14px;border-left:2px solid var(--rule)}
+.result{margin-top:18px;border-top:1px solid var(--rule);padding-top:16px}
+.result:empty{display:none}
+.stats{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.stat{padding:6px 12px;border-radius:6px;border:1px solid var(--rule);font-size:14px}
+.stat b{font-size:17px;margin-right:4px}
+.stat.ok{background:var(--ok-soft);border-color:transparent}
+.stat.bad{background:var(--bad-soft);border-color:transparent}
+.tools{display:flex;gap:8px;margin:10px 0;flex-wrap:wrap}
+.tools input{max-width:260px}.tools select{width:auto}
+.tablewrap{max-height:340px;overflow:auto;border:1px solid var(--rule);border-radius:6px}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th,td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{position:sticky;top:0;background:var(--panel);font-weight:600;z-index:1;box-shadow:0 1px 0 var(--rule)}
+td.mono,.mono{font-family:var(--mono);font-size:13px}
+td.num{text-align:right}
+.tag-ok{color:var(--ok);font-weight:600}.tag-bad{color:var(--bad);font-weight:600}
+.paths{font-size:13px;color:var(--muted);margin:8px 0}.paths .mono{color:var(--ink);word-break:break-all}
+.notice{background:var(--warn-soft);border-radius:6px;padding:10px 12px;margin:10px 0;font-size:13.5px}
+.err{background:var(--bad-soft);border:1px solid var(--bad);border-radius:6px;padding:10px 12px}
+#dock{position:fixed;left:0;right:0;bottom:0;background:var(--panel);border-top:1px solid var(--rule);box-shadow:0 -6px 18px rgba(0,0,0,.08);z-index:5;display:none}
+#dock.on{display:block}
+.dockin{max-width:1040px;margin:0 auto;padding:12px 24px}
+.dockrow{display:flex;gap:14px;align-items:center}
+.bar{flex:1;height:10px;background:var(--rule);border-radius:99px;overflow:hidden}
+.bar>i{display:block;height:100%;width:0;background:var(--accent);transition:width .25s}
+.bar.indet>i{width:35%;animation:slide 1.2s ease-in-out infinite}
+@keyframes slide{0%{margin-left:-35%}100%{margin-left:100%}}
+@media (prefers-reduced-motion:reduce){.bar.indet>i{animation:none;width:100%;opacity:.5}.bar>i{transition:none}}
+.dmsg{font-size:13.5px;margin-top:6px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dmsg.bad{color:var(--bad)}
+#live{margin-top:10px;border-top:1px solid var(--rule);padding:12px 0 4px;max-height:min(56vh,560px);overflow:auto}
+#live h3{font-size:13px;margin:0 0 6px;font-weight:650;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.muted{color:var(--muted);font-weight:400;text-transform:none;letter-spacing:0}
+.beat{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--muted);margin-bottom:10px}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--ok);flex:none}
+.dot.live{animation:pulse 1.1s ease-in-out infinite}.dot.stale{background:var(--warn);animation:none}.dot.off{background:var(--rule);animation:none}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.7)}}
+.pipe{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.stg{flex:1 1 150px;min-width:140px;border:1px solid var(--rule);border-radius:6px;padding:7px 10px 9px;background:var(--field);position:relative;overflow:hidden}
+.stg .t{font-weight:600;font-size:13px;display:flex;gap:6px;align-items:center}
+.stg .n{font-size:12px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stg .pb{position:absolute;left:0;bottom:0;height:3px;background:var(--accent);transition:width .3s}
+.stg.run{border-color:var(--accent)}.stg.done{border-color:var(--ok)}.stg.done .pb{background:var(--ok)}.stg.fail{border-color:var(--bad)}
+.ic{display:inline-grid;place-items:center;width:15px;height:15px;font-size:12px;flex:none;line-height:1}
+.ic.wait{color:var(--muted)}.ic.done{color:var(--ok)}.ic.fail{color:var(--bad)}.ic.skip{color:var(--muted)}.ic.warn{color:var(--warn)}
+.spin{width:11px;height:11px;border:2px solid var(--accent);border-right-color:transparent;border-radius:50%;animation:rot .8s linear infinite}
+@keyframes rot{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin,.dot.live{animation:none}}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(98px,1fr));gap:6px;margin-bottom:10px}
+.kpi{border:1px solid var(--rule);border-radius:6px;padding:4px 9px;background:var(--field)}
+.kpi b{display:block;font-size:15px;line-height:1.35;font-variant-numeric:tabular-nums;white-space:nowrap}.kpi span{font-size:11.5px;color:var(--muted);display:block;line-height:1.25}
+.kpi.wide b{font-size:13px;line-height:1.55}
+.kpi.warn{background:var(--warn-soft);border-color:transparent}.kpi.bad{background:var(--bad-soft);border-color:transparent}.kpi.ok{background:var(--ok-soft);border-color:transparent}
+.health{border:1px solid var(--rule);border-radius:6px;padding:8px 12px;margin-bottom:10px;background:var(--field);font-size:13.5px;max-height:150px;overflow:auto}
+.health.ok{background:var(--ok-soft);border-color:transparent}.health.stale{background:var(--warn-soft);border-color:transparent}
+.health h3{margin:0 0 4px}
+.iss{display:grid;grid-template-columns:18px 1fr;gap:0 6px;padding:4px 0;border-top:1px solid var(--rule)}
+.iss:first-of-type{border-top:none}
+.iss .w{font-weight:600}.iss .h{color:var(--muted);font-size:12.5px}
+.iss.error .ic{color:var(--bad)}.iss.warn .ic{color:var(--warn)}.iss.info .ic{color:var(--accent)}
+.wbox{border:1px solid var(--rule);border-radius:6px;padding:8px 12px;margin-bottom:10px;background:var(--field);font-size:13px}
+.tl{position:relative;height:8px;background:var(--rule);border-radius:99px;margin:8px 0 3px}
+.tl i{position:absolute;left:0;top:0;bottom:0;background:var(--accent);border-radius:99px;transition:width .25s}
+.tlab{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.lvcols{display:grid;grid-template-columns:1.5fr 1fr;gap:12px;margin-bottom:10px}
+@media (max-width:860px){.lvcols{grid-template-columns:1fr}}
+.seg{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px;align-items:center}
+.seg button{font-size:12px;padding:2px 8px;border-radius:99px}
+.seg button.on{background:var(--accent-soft);border-color:var(--accent)}
+.seg label{display:inline-flex;gap:4px;align-items:center;font-size:12px;font-weight:400;margin:0 0 0 auto}
+.seg input[type=text]{width:130px;padding:2px 8px;font-size:12px}
+.lvlist{max-height:250px;overflow:auto;border:1px solid var(--rule);border-radius:6px;position:relative;background:var(--panel)}
+.lvrow{display:grid;grid-template-columns:18px minmax(60px,150px) 84px 1fr;gap:0 8px;padding:5px 8px;border-bottom:1px solid var(--rule);font-size:13px;align-items:start}
+.lvrow:last-child{border-bottom:none}
+.lvrow.skip{opacity:.55}.lvrow.run{background:var(--accent-soft)}.lvrow.fail{background:var(--bad-soft)}.lvrow.warn{background:var(--warn-soft)}
+.lvrow .nm{font-family:var(--mono);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lvrow .i1{font-size:12.5px;overflow-wrap:anywhere}.lvrow .i2{font-size:12px;color:var(--muted)}
+.mini{height:6px;background:var(--rule);border-radius:99px;overflow:hidden;margin-top:6px}
+.mini i{display:block;height:100%;background:var(--accent);transition:width .3s}
+.mini.strings i{background:var(--warn)}.mini.done i{background:var(--ok)}.mini.fail i{background:var(--bad)}
+.trow{grid-template-columns:minmax(60px,1fr) 70px 80px}
+.trow .tn{font-family:var(--mono);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.trow .num{text-align:right;font-variant-numeric:tabular-nums}
+.badge{display:inline-block;font-size:11.5px;padding:0 6px;border-radius:99px;background:var(--accent-soft);color:var(--accent);margin-left:4px}
+.events{max-height:150px;overflow:auto;background:var(--field);border:1px solid var(--rule);border-radius:6px;padding:6px 10px;font:12.5px/1.5 var(--mono);white-space:pre-wrap}
+.events .warn{color:var(--warn)}.events .error{color:var(--bad)}.events .ok{color:var(--ok)}.events .tm{color:var(--muted)}
+.small{font-size:13px;padding:4px 10px}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Tag Extractor</h1>
+    <p class="sub">Find tags in a very large Excel workbook and pull their time-series data into one ready-to-use workbook.</p>
+  </div>
+  <span id="helper" class="chip">Checking helper…</span>
+</header>
+
+<main>
+  <div id="offline" class="banner" hidden>
+    The helper is not running. Start it with <code>python tag_helper.py</code>, then open
+    <code>http://127.0.0.1:8765</code> (the helper opens it for you). This page cannot read big files on its own.
+  </div>
+
+  <!-- STEP 1 -->
+  <section class="step" id="step1">
+    <div class="rail"><span class="stepn">1</span></div>
+    <div class="card">
+      <h2>Search your tags</h2>
+      <p class="lead">Checks every sheet of the big workbook (and any merged workbooks) for each tag in your list and reports where it was found.</p>
+
+      <div class="field">
+        <label for="file1">Big workbook (File 1)</label>
+        <div class="row"><input id="file1" class="path" type="text" placeholder="C:\data\plant_history.xlsx" spellcheck="false"><button type="button" data-browse="file1" data-kind="file">Browse</button></div>
+      </div>
+      <label class="check"><input id="merge" type="checkbox"><span>Merge more workbooks into File 1 <span class="hint">Sheets from the later workbooks are appended after File 1's sheets, so each tag is searched, and its data joined, across all of them</span></span></label>
+      <div class="subfield" id="mergebox" hidden>
+        <label for="file1more">Workbooks to append <span class="hint">One path per line, in the order they should be appended</span></label>
+        <textarea id="file1more" class="path" rows="3" placeholder="C:\data\plant_history_part2.xlsx" spellcheck="false"></textarea>
+        <div class="actions"><button type="button" class="small" data-browse="file1more" data-kind="files">Add workbooks…</button></div>
+      </div>
+      <div class="field">
+        <label for="file2">Tag list (File 2) <span class="hint">Tags in the first column. Put just the base name, for example <span class="mono">11FC001</span>, and its siblings <span class="mono">11FC001.PV</span>, <span class="mono">.SV</span>, <span class="mono">.MV</span> and <span class="mono">.MODE</span> are searched. A name that already ends in <span class="mono">.PV</span>, <span class="mono">.SV</span>, <span class="mono">.MV</span> or <span class="mono">.MODE</span> is searched as it is, with no siblings.</span></label>
+        <div class="row"><input id="file2" class="path" type="text" placeholder="C:\data\my_tags.xlsx" spellcheck="false"><button type="button" data-browse="file2" data-kind="file">Browse</button></div>
+      </div>
+      <div class="field">
+        <label for="outdir">Output folder <span class="hint">Leave empty to use a tag_output folder next to File 1</span></label>
+        <div class="row"><input id="outdir" class="path" type="text" placeholder="C:\data\tag_output" spellcheck="false"><button type="button" data-browse="outdir" data-kind="folder">Browse</button></div>
+      </div>
+
+      <details>
+        <summary>Sheet layout</summary>
+        <div class="grid g4">
+          <div><label for="l_date">Date column</label><input id="l_date" type="number" min="1" value="3"><span class="hint">3 = column C</span></div>
+          <div><label for="l_time">Time column</label><input id="l_time" type="number" min="1" value="4"><span class="hint">4 = column D</span></div>
+          <div><label for="l_first">First tag column</label><input id="l_first" type="number" min="1" value="6"><span class="hint">6 = column F</span></div>
+          <div><label for="l_data">First data row</label><input id="l_data" type="number" min="1" value="15"></div>
+          <div><label for="l_name">Tag name row</label><input id="l_name" type="number" min="1" value="6"></div>
+          <div><label for="l_desc">Description row</label><input id="l_desc" type="number" min="1" value="7"></div>
+          <div><label for="l_unit">Unit row</label><input id="l_unit" type="number" min="1" value="11"></div>
+        </div>
+      </details>
+
+      <label class="check"><input id="header2" type="checkbox"><span>File 2 has a header row (skip the first row)</span></label>
+      <label class="check"><input id="icase" type="checkbox"><span>Ignore upper/lower case and spaces around tag names <span class="hint">Off = exact match</span></span></label>
+
+      <div class="actions"><button id="btnScan" class="primary" type="button">Search tags</button></div>
+      <div id="r1" class="result"></div>
+    </div>
+  </section>
+
+  <!-- STEP 2: choose tags -->
+  <section class="step locked" id="stepsel">
+    <div class="rail"><span class="stepn">2</span></div>
+    <div class="card">
+      <h2>Choose the tags to extract</h2>
+      <p class="lead">Extract every tag that was found, or only some of them. Only tags that were found in the workbook can be extracted. Press <b>Remove</b> next to a tag in the list to leave it out; you can bring it back with <b>Restore</b>.</p>
+      <label class="check"><input type="radio" name="tagmode" value="all" checked><span>All the found tags <span class="hint" id="selalln"></span></span></label>
+      <label class="check"><input type="radio" name="tagmode" value="some"><span>Only some tags</span></label>
+      <div class="subfield" id="selbox" hidden>
+        <div class="field">
+          <label for="seltext">Tag names, or part of a name <span class="hint">One per line, or separated by commas. An entry that is exactly a tag name picks just that tag. Anything else picks every tag that contains the entry's characters in the same order, not necessarily next to each other, ignoring upper/lower case. For example <span class="mono">FC.PV</span> picks <span class="mono">11FC001.PV</span>, <span class="mono">11FC002.PV</span> and <span class="mono">11FC003.PV</span>.</span></label>
+          <textarea id="seltext" class="path" rows="3" placeholder="FC.PV" spellcheck="false" autocomplete="off"></textarea>
+        </div>
+      </div>
+      <div id="selpreview"></div>
+    </div>
+  </section>
+
+  <!-- STEP 3 -->
+  <section class="step locked" id="step2">
+    <div class="rail"><span class="stepn">3</span></div>
+    <div class="card">
+      <h2>Extract the data for the found tags</h2>
+      <p class="lead">Reads each sheet once, joins a tag's data from every sheet it appears in, sorts it by time, and writes everything into one Excel workbook. Row 1 is the tag name, row 2 the description, row 3 the unit, and the data starts on row 4, with one column per tag. Column A holds the timestamp. Values are written as numbers, even if the source cell held the number as text. Anything that cannot be a number (such as <span class="mono">Bad</span>) stays as text and is listed under Problems and notes. If a tag has the same timestamp more than once, the first reading stays in that sheet, the second goes to a <span class="mono">Dup 2 - tag</span> sheet, the third to <span class="mono">Dup 3 - tag</span>, and so on, so no sheet holds a timestamp twice.</p>
+      <div class="grid g3">
+        <div class="field"><label for="workers">Parallel workers</label><input id="workers" type="number" min="1" value="2"><span class="hint">More is faster but uses more memory</span></div>
+      </div>
+      <label class="check"><input id="keepempty" type="checkbox"><span>Keep timestamps where the tag value is empty <span class="hint">Off = a timestamp is skipped when every tag is empty at that time</span></span></label>
+      <label class="check"><input id="userange" type="checkbox"><span>Extract only from a timestamp <span class="hint">Off = extract all the data</span></span></label>
+      <div class="subfield" id="rangebox" hidden>
+        <div class="grid g3">
+          <div class="field"><label for="tstart">Start timestamp <span class="hint">Empty = from the start of the data</span></label><input id="tstart" class="mono" type="text" placeholder="dd-mm-yyyy hh:mm:ss" autocomplete="off"></div>
+          <div class="field"><label for="tend">End timestamp <span class="hint">Empty = to the end of the data</span></label><input id="tend" class="mono" type="text" placeholder="dd-mm-yyyy hh:mm:ss" autocomplete="off"></div>
+        </div>
+      </div>
+      <div class="actions"><button id="btnExtract" class="primary" type="button" disabled>Extract data</button><span id="selnote" class="hint"></span></div>
+      <div id="r2" class="result"></div>
+    </div>
+  </section>
+
+</main>
+
+<div id="dock">
+  <div class="dockin">
+    <div class="dockrow">
+      <strong id="dtitle">Working</strong>
+      <div class="bar" id="bar"><i></i></div>
+      <span id="dcount" class="mono"></span>
+      <button id="btnLive" class="small" type="button" aria-expanded="false" aria-controls="live">Live view</button>
+      <button id="btnCancel" class="small" type="button">Stop</button>
+    </div>
+    <div id="dmsg" class="dmsg" role="status" aria-live="polite"></div>
+    <div id="live" hidden>
+      <div class="beat"><span id="dot" class="dot off"></span><span id="beat"></span></div>
+      <div id="pipe" class="pipe"></div>
+      <div id="kpis" class="kpis"></div>
+      <div id="health" class="health"></div>
+      <div id="wbox"></div>
+      <div class="lvcols">
+        <section>
+          <h3>Sheets <span id="shcount" class="muted"></span></h3>
+          <div class="seg" id="shseg"></div>
+          <div id="shlist" class="lvlist"></div>
+        </section>
+        <section>
+          <h3>Tags <span id="tgcount" class="muted"></span></h3>
+          <div class="seg"><input id="tgq" type="text" placeholder="Filter tags" aria-label="Filter tags"></div>
+          <div id="tglist" class="lvlist"></div>
+        </section>
+      </div>
+      <h3>Event feed</h3>
+      <div id="events" class="events" tabindex="0"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = n => Number(n).toLocaleString('en-GB');
+
+async function api(path, body){
+  const opt = body === undefined ? {} : {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)};
+  const r = await fetch(path, opt);
+  let j = {}; try { j = await r.json(); } catch(e) {}
+  if(!r.ok) throw new Error(j.error || ('Request failed (' + r.status + ')'));
+  return j;
+}
+
+let busy = false, jobId = 0, handled = 0, timer = null;
+let scanRows = [], scanOk = false, outDir = '';
+let selTags = null;               // null = all the found tags, otherwise the names of the tags chosen in step 2
+let excluded = new Set();         // found tags the user removed in step 2 (cleared whenever the tags are searched again)
+
+/* ---------- saved fields ---------- */
+const SAVED = ['file1','file1more','file2','outdir','workers','tstart','tend','seltext'];
+function loadSaved(){ try{ SAVED.forEach(k=>{const v=localStorage.getItem('te_'+k); if(v!==null) $('#'+k).value=v;}); }catch(e){} }
+function save(){ try{ SAVED.forEach(k=>localStorage.setItem('te_'+k,$('#'+k).value)); }catch(e){} }
+
+/* ---------- init ---------- */
+async function init(){
+  loadSaved();
+  try{
+    const info = await api('/api/info');
+    const h = $('#helper'); h.textContent = 'Helper connected · ' + info.cpus + (info.cpus === 1 ? ' CPU core' : ' CPU cores'); h.className = 'chip ok';
+    const wk = Math.max(1, Math.min(6, info.cpus - 1));
+    if(!localStorage.getItem('te_workers')) $('#workers').value = wk;
+    if(info.scan) outDir = info.scan.out_dir;
+    refresh();
+    const s = await api('/api/status');
+    if(s.state === 'running'){ jobId = s.id; setBusy(true); poll(); }
+  }catch(e){
+    $('#helper').textContent = 'Helper not running'; $('#helper').className = 'chip bad';
+    $('#offline').hidden = false;
+  }
+}
+
+function refresh(){
+  const lock = (id, on) => $(id).classList.toggle('locked', !on);
+  const anyFound = scanOk && scanRows.some(r=>r.found);
+  lock('#stepsel', anyFound);
+  lock('#step2', anyFound);
+  $('#btnScan').disabled = busy;
+  $('#btnExtract').disabled = busy || !anyFound || (selTags !== null && !selTags.length);
+  const n = scanRows.filter(r => r.found).length;
+  $('#selnote').textContent = !anyFound ? '' : selTags === null ? 'All ' + fmt(n) + ' found tags will be extracted.' :
+    selTags.length ? fmt(selTags.length) + ' of ' + fmt(n) + ' found tags will be extracted.' : 'Choose at least one tag in step 2.';
+}
+function setBusy(b){ busy = b; refresh(); }
+
+/* ---------- browse ---------- */
+document.querySelectorAll('[data-browse]').forEach(b => b.addEventListener('click', async () => {
+  b.disabled = true;
+  try{
+    const r = await api('/api/browse', {kind:b.dataset.kind});
+    if(r.path && b.dataset.kind === 'files'){
+      const box = $('#'+b.dataset.browse);
+      const have = box.value.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+      r.path.split(/\r?\n/).filter(Boolean).forEach(x => { if(!have.includes(x)) have.push(x); });
+      box.value = have.join('\n');
+      save();
+    } else if(r.path){
+      $('#'+b.dataset.browse).value = r.path;
+      if(b.dataset.browse === 'file1' && !$('#outdir').value){
+        const sep = r.path.includes('\\') ? '\\' : '/';
+        $('#outdir').value = r.path.slice(0, r.path.lastIndexOf(sep)) + sep + 'tag_output';
+      }
+      save();
+    }
+  }catch(e){ alert(e.message); }
+  b.disabled = false;
+}));
+document.querySelectorAll('input,textarea').forEach(i => i.addEventListener('change', save));
+$('#merge').onchange = () => { $('#mergebox').hidden = !$('#merge').checked; };
+$('#userange').onchange = () => { $('#rangebox').hidden = !$('#userange').checked; };
+
+/* ---------- jobs ---------- */
+async function startJob(path, body, title){
+  if(busy) return;
+  save();
+  try{
+    await api(path, body);
+    const s = await api('/api/status');
+    jobId = s.id; $('#dtitle').textContent = title;
+    sig = ''; sigAt = Date.now(); prevScan = null; rate = 0; follow = true; shFilter = 'all';
+    setLive(true);
+    setBusy(true); poll();
+  }catch(e){ alert(e.message); }
+}
+
+function poll(){
+  clearTimeout(timer);
+  api('/api/status').then(s => {
+    renderDock(s);
+    if(s.state === 'running'){ timer = setTimeout(poll, 450); return; }
+    setBusy(false);
+    if(s.id !== handled){ handled = s.id; finish(s); }
+  }).catch(() => { timer = setTimeout(poll, 1500); });
+}
+
+function renderDock(s){
+  $('#dock').classList.add('on');
+  const bar = $('#bar'), run = s.state === 'running';
+  const pct = s.total ? Math.min(100, Math.round(100 * s.done / s.total)) : 0;
+  let barPct = pct;
+  const lvv = s.live, rd = lvv && lvv.stages.find(x => x.key === 'read' && x.state === 'run');
+  if(run && rd){    // count partly read sheets too, so the bar moves while a big sheet is being read
+    const tk = lvv.sheets.filter(e => e.state !== 'skip');
+    if(tk.length) barPct = Math.min(100, 100 * tk.reduce((a, e) => a + (e.state === 'done' || e.state === 'fail' ? 1 : (e.state === 'read' ? e.pct / 100 : 0)), 0) / tk.length);
+  }
+  bar.classList.toggle('indet', run && !s.total);
+  bar.firstElementChild.style.width = (run && !s.total) ? '' : barPct + '%';
+  $('#dcount').textContent = s.total ? fmt(s.done) + ' / ' + fmt(s.total) : '';
+  const m = $('#dmsg');
+  m.className = 'dmsg' + (s.state === 'error' ? ' bad' : '');
+  m.textContent = s.state === 'error' ? s.error : (s.state === 'done' ? 'Finished.' : (s.state === 'cancelled' ? 'Stopped.' : s.message));
+  $('#btnCancel').style.display = run ? '' : 'none';
+  lastStatus = s;
+  if(!$('#live').hidden) renderLive(s);
+}
+$('#btnCancel').onclick = () => api('/api/cancel', {});
+$('#btnLive').onclick = () => setLive($('#live').hidden);
+function setLive(on){
+  $('#live').hidden = !on;
+  $('#btnLive').setAttribute('aria-expanded', on);
+  $('#btnLive').textContent = on ? 'Hide live view' : 'Live view';
+  if(on && lastStatus) renderLive(lastStatus);
+}
+
+/* keep the page content reachable above the dock, however tall the live view is */
+new ResizeObserver(() => {
+  const h = $('#dock').classList.contains('on') ? $('#dock').offsetHeight : 0;
+  document.querySelector('main').style.paddingBottom = (h + 24) + 'px';
+  document.documentElement.style.scrollPaddingBottom = (h + 16) + 'px';
+}).observe($('#dock'));
+
+/* ---------- live view ---------- */
+let lastStatus = null, shFilter = 'all', follow = true, sig = '', sigAt = Date.now(), prevScan = null, rate = 0;
+const fmtDur = x => { x = Math.max(0, Math.round(x)); const h = Math.floor(x/3600), m = Math.floor(x%3600/60), sec = x%60;
+  return h ? h + 'h ' + m + 'm' : (m ? m + 'm ' + String(sec).padStart(2,'0') + 's' : sec + 's'); };
+const fmtB = n => n >= 1073741824 ? (n/1073741824).toFixed(1) + ' GB' : (n >= 1048576 ? (n/1048576).toFixed(1) + ' MB' : Math.round(n/1024) + ' KB');
+const ICON = {wait:'○', done:'✓', fail:'✕', skip:'–', warn:'!'};
+const icon = st => st === 'run' || st === 'read' || st === 'strings' ? '<span class="ic"><span class="spin"></span></span>' : '<span class="ic ' + st + '" aria-hidden="true">' + (ICON[st] || '○') + '</span>';
+
+function setHTML(el, html){ const t = el.scrollTop; el.innerHTML = html; el.scrollTop = t; }
+
+function renderLive(s){
+  const lv = s.live, running = s.state === 'running';
+  if(!lv){ $('#beat').textContent = 'No activity recorded yet.'; $('#dot').className = 'dot off'; return; }
+  const sheets = lv.sheets || [], tags = lv.tags || [], stages = lv.stages || [], issues = lv.issues || [];
+  const ends = stages.map(x => x.t1).filter(Boolean);
+  const elapsed = (running ? s.now : (ends.length ? Math.max(...ends) : s.now)) - lv.t0;
+
+  // heartbeat: "is anything actually moving?"
+  const w = lv.write;
+  const scanned = sheets.reduce((a, e) => a + ((e.state === 'read' || e.state === 'done') ? (e.row || 0) : 0), 0);
+  const signature = JSON.stringify([stages.map(x => x.done + x.state), sheets.map(e => Math.round(e.pct) + e.state), w && w.consumed, (s.log || []).length]);
+  if(signature !== sig){ sig = signature; sigAt = Date.now(); }
+  const idle = (Date.now() - sigAt) / 1000;
+  const stale = running && idle > 25;
+  $('#dot').className = 'dot ' + (!running ? 'off' : (stale ? 'stale' : 'live'));
+  const busy = sheets.filter(e => e.state === 'read' || e.state === 'strings');
+  $('#beat').textContent = !running ? ((s.state === 'done' ? 'Finished' : (s.state === 'cancelled' ? 'Stopped' : 'Failed')) + ' after ' + fmtDur(elapsed) + '. Everything below is the record of that run.')
+    : (stale ? 'Nothing visible has changed for ' + fmtDur(idle) + ' but the helper is still responding.' : 'Live · helper is working · last change ' + fmtDur(idle) + ' ago');
+
+  // pipeline
+  setHTML($('#pipe'), stages.map((x, i) => {
+    const st = x.state, pc = x.total ? Math.min(100, 100 * x.done / x.total) : (st === 'done' ? 100 : 0);
+    const dur = x.t0 ? ' · ' + fmtDur((x.t1 || s.now) - x.t0) : '';
+    const cnt = x.total && st !== 'wait' ? fmt(x.done) + ' / ' + fmt(x.total) : '';
+    return '<div class="stg ' + st + '">' + '<div class="t">' + icon(st) + (i + 1) + '. ' + esc(x.label) + '</div>' +
+      '<div class="n" title="' + esc(x.note) + '">' + esc([cnt, x.note].filter(Boolean).join(' · ') || (st === 'wait' ? 'waiting' : '')) + esc(dur) + '</div>' +
+      '<div class="pb" style="width:' + pc + '%"></div></div>';
+  }).join(''));
+
+  // numbers
+  const nowT = Date.now();
+  if(prevScan && nowT > prevScan.t && scanned >= prevScan.n){ const inst = (scanned - prevScan.n) / ((nowT - prevScan.t) / 1000); rate = rate ? rate * 0.6 + inst * 0.4 : inst; }
+  prevScan = {t: nowT, n: scanned};
+  if(!running) rate = 0;
+  const done = sheets.filter(e => e.state === 'done').length, todo = sheets.filter(e => e.state !== 'skip').length;
+  const samples = tags.reduce((a, t) => a + t.s, 0);
+  const nErr = issues.filter(i => i.level === 'error').length, nWarn = issues.filter(i => i.level === 'warn').length;
+  const k = (v, l, cls, sm) => '<div class="kpi ' + (cls || '') + '"' + (sm ? ' style="grid-column:span 2"' : '') + '><b>' + v + '</b><span>' + l + '</span></div>';
+  let kp = k(fmtDur(elapsed), 'elapsed') + k(fmt(done) + ' / ' + fmt(todo), 'sheets done') + k(fmt(scanned), 'rows scanned');
+  if(running && rate > 0) kp += k(fmt(Math.round(rate)), 'rows / s');
+  if(lv.workers) kp += k(busy.length + ' / ' + lv.workers, 'workers busy');
+  if(tags.length) kp += k(fmt(samples), 'samples');
+  if(w) kp += k(fmt(w.dup || 0), 'repeated readings');
+  if(lv.span) kp += k(esc(lv.span[0].slice(0, 10)) + ' → ' + esc(lv.span[1].slice(0, 10)), 'data covers', 'wide', true);
+  kp += k(nErr + nWarn, 'problem' + (nErr + nWarn === 1 ? '' : 's'), nErr ? 'bad' : (nWarn ? 'warn' : 'ok'));
+  setHTML($('#kpis'), kp);
+
+  // problems
+  const order = {error: 0, warn: 1, info: 2}, sorted = issues.slice().sort((a, b) => order[a.level] - order[b.level]);
+  const sym = {error: '✕', warn: '!', info: 'i'};
+  let hh;
+  if(stale && busy.length){
+    const e = busy[0];
+    hh = '<div class="health stale"><h3>Still working</h3>Currently on <b>' + esc(e.name) + '</b> (' + (e.state === 'strings' ? 'loading shared strings ' : 'row ' + fmt(e.row) + ', ') + Math.round(e.pct) + '%). Very large sheets can take minutes between updates.</div>';
+  } else if(!sorted.length){
+    hh = '<div class="health ok"><b>No problems detected' + (running ? ' so far' : '') + '.</b> Every sheet that was read ended cleanly.</div>';
+  } else {
+    hh = '<div class="health"><h3>Problems and notes <span class="muted">' + nErr + ' error' + (nErr === 1 ? '' : 's') + ' · ' + nWarn + ' warning' + (nWarn === 1 ? '' : 's') + '</span></h3>' +
+      sorted.slice(0, 60).map(i => '<div class="iss ' + i.level + '"><span class="ic" aria-label="' + i.level + '">' + sym[i.level] + '</span><div><span class="w">' + esc(i.where) + '</span> ' + esc(i.msg) +
+        (i.hint ? '<div class="h">→ ' + esc(i.hint) + '</div>' : '') + '</div></div>').join('') + '</div>';
+  }
+  setHTML($('#health'), hh);
+
+  // writing timeline
+  if(w){
+    const pc = w.total ? Math.min(100, 100 * w.consumed / w.total) : 0;
+    $('#wbox').innerHTML = '<div class="wbox"><b>Writing the workbook</b> · ' + fmt(w.rows) + ' timestamp rows · ' + fmt(w.consumed) + ' / ' + fmt(w.total) + ' samples' +
+      (w.rate && running ? ' · ' + fmt(Math.round(w.rate)) + ' samples/s' : '') + ' · now at <b>' + esc(w.cur) + '</b>' +
+      '<div class="tl"><i style="width:' + pc + '%"></i></div><div class="tlab"><span>' + fmtTs(w.tmin) + '</span><span>' + Math.round(pc) + '%</span><span>' + fmtTs(w.tmax) + '</span></div></div>';
+  } else $('#wbox').innerHTML = '';
+
+  renderSheets(s, sheets);
+  renderTags(tags, stages);
+  const ev = $('#events'), atEnd = ev.scrollTop + ev.clientHeight >= ev.scrollHeight - 30;
+  ev.innerHTML = (s.log || []).map(l => '<span class="tm">' + esc(l[0]) + '</span>  <span class="' + esc(l[1]) + '">' + esc(l[2]) + '</span>').join('\n');
+  if(atEnd) ev.scrollTop = ev.scrollHeight;
+}
+const fmtTs = sec => { const d = new Date((Number(sec) - 2209161600) * 1000); const p = n => String(n).padStart(2, '0');
+  return p(d.getUTCDate()) + '-' + p(d.getUTCMonth() + 1) + '-' + d.getUTCFullYear() + ' ' + p(d.getUTCHours()) + ':' + p(d.getUTCMinutes()) + ':' + p(d.getUTCSeconds()); };
+
+function renderSheets(s, sheets){
+  const cls = e => e.state === 'fail' ? 'fail' : (e.warn ? 'warn' : (e.state === 'read' || e.state === 'strings' ? 'run' : e.state));
+  const counts = {all: sheets.length, running: sheets.filter(e => e.state === 'read' || e.state === 'strings').length,
+    problems: sheets.filter(e => e.warn || e.state === 'fail').length, done: sheets.filter(e => e.state === 'done').length, skipped: sheets.filter(e => e.state === 'skip').length};
+  $('#shcount').textContent = fmt(sheets.length) + ' in total';
+  $('#shseg').innerHTML = Object.keys(counts).map(f => '<button type="button" data-f="' + f + '" class="' + (shFilter === f ? 'on' : '') + '">' + f[0].toUpperCase() + f.slice(1) + ' ' + counts[f] + '</button>').join('') +
+    '<label><input type="checkbox" id="follow"' + (follow ? ' checked' : '') + '> Follow active</label>';
+  $('#shseg').querySelectorAll('button').forEach(b => b.onclick = () => { shFilter = b.dataset.f; renderSheets(s, sheets); });
+  $('#follow').onchange = e => { follow = e.target.checked; };
+  const keep = e => shFilter === 'all' || (shFilter === 'running' && (e.state === 'read' || e.state === 'strings')) || (shFilter === 'problems' && (e.warn || e.state === 'fail')) ||
+    (shFilter === 'done' && e.state === 'done') || (shFilter === 'skipped' && e.state === 'skip');
+  const list = $('#shlist'), t = list.scrollTop;
+  list.innerHTML = sheets.filter(keep).map(e => {
+    let i1, i2 = '';
+    const el = e.t_start ? fmtDur(s.now - e.t_start) : '';
+    if(e.state === 'wait') i1 = 'waiting for a free worker';
+    else if(e.state === 'skip') i1 = e.note;
+    else if(e.state === 'strings') i1 = 'loading the workbook\'s shared strings… ' + Math.round(e.pct) + '% · ' + el;
+    else if(e.state === 'read') i1 = e.row ? 'reading row ' + fmt(e.row) + ' · ' + fmtB(e.pct / 100 * e.size) + ' of ' + fmtB(e.size) + ' · ' + el : 'reading… ' + el;
+    else { i1 = e.note; i2 = [e.span ? e.span[0] + ' → ' + e.span[1] : '', e.secs != null ? (e.secs < 10 ? e.secs.toFixed(1) + 's' : fmtDur(e.secs)) : ''].filter(Boolean).join(' · '); }
+    const pc = e.state === 'done' || e.state === 'fail' ? 100 : (e.state === 'wait' || e.state === 'skip' ? 0 : e.pct);
+    const c = cls(e), bar = e.state === 'strings' ? 'strings' : (e.state === 'done' ? 'done' : e.state);
+    return '<div class="lvrow ' + c + '">' + icon(e.warn && e.state === 'done' ? 'warn' : (e.state === 'read' || e.state === 'strings' ? 'run' : e.state)) +
+      '<span class="nm" title="' + esc(e.name) + '">' + esc(e.name) + '</span><span class="mini ' + bar + '"><i style="width:' + pc + '%"></i></span>' +
+      '<div><div class="i1">' + esc(i1) + '</div>' + (i2 ? '<div class="i2">' + esc(i2) + '</div>' : '') + '</div></div>';
+  }).join('') || '<div class="lvrow"><span></span><span class="muted">nothing here yet</span></div>';
+  list.scrollTop = t;
+  if(follow){ const a = list.querySelector('.lvrow.run'); if(a) list.scrollTop = Math.max(0, a.offsetTop - 40); }
+}
+$('#shlist').addEventListener('wheel', () => { follow = false; const f = $('#follow'); if(f) f.checked = false; }, {passive: true});
+
+function renderTags(tags, stages){
+  const q = $('#tgq').value.trim().toLowerCase();
+  $('#tgcount').textContent = tags.length ? fmt(tags.length) + ' found in your list' : '';
+  const STX = {wait: 'waiting', reading: 'reading', read: 'read', joined: 'sorted', written: 'written', empty: 'no values'};
+  const rows = tags.filter(t => !q || t.n.toLowerCase().includes(q));
+  setHTML($('#tglist'), tags.length ? rows.slice(0, 300).map(t => {
+    const c = t.x === 'empty' ? 'warn' : '';
+    return '<div class="lvrow trow ' + c + '"><span class="tn" title="' + esc(t.n) + '">' + esc(t.n) +
+      (t.d ? '<span class="badge" title="timestamps that appear more than once for this tag">' + fmt(t.d) + ' repeated</span>' : '') + '</span>' +
+      '<span class="num">' + fmt(t.s) + '</span><span class="i2">' + (t.x === 'reading' || t.x === 'wait' ? t.sd + '/' + t.st + ' sheets' : STX[t.x]) + '</span></div>';
+  }).join('') + (rows.length > 300 ? '<div class="lvrow trow"><span class="muted">… ' + (rows.length - 300) + ' more, use the filter</span></div>' : '') :
+    '<div class="lvrow trow"><span class="muted">Per-tag progress appears while the data is being extracted (step 2).</span></div>');
+}
+$('#tgq').oninput = () => { if(lastStatus && lastStatus.live) renderTags(lastStatus.live.tags || [], lastStatus.live.stages || []); };
+
+function finish(s){
+  const target = {scan:'#r1', extract:'#r2'}[s.kind];
+  if(s.state === 'error'){ $(target).innerHTML = '<div class="err">' + esc(s.error) + '</div>'; return; }
+  if(s.state === 'cancelled'){ $(target).innerHTML = '<div class="notice">Stopped. Nothing was lost; you can run this step again.</div>'; return; }
+  if(s.kind === 'scan') renderScan(s.result);
+  if(s.kind === 'extract'){ outDir = s.result.out_dir; renderOut('#r2', s.result); }
+  refresh();
+}
+
+/* ---------- step 1 ---------- */
+function layout(){
+  return {date_col:+$('#l_date').value, time_col:+$('#l_time').value, first_col:+$('#l_first').value,
+          name_row:+$('#l_name').value, desc_row:+$('#l_desc').value, unit_row:+$('#l_unit').value, data_row:+$('#l_data').value};
+}
+$('#btnScan').onclick = () => {
+  scanOk = false; refresh(); $('#r1').innerHTML = ''; $('#r2').innerHTML = '';
+  startJob('/api/scan', {file1:$('#file1').value, file2:$('#file2').value, out_dir:$('#outdir').value,
+    header2:$('#header2').checked, ignore_case:$('#icase').checked, layout:layout(),
+    merge:$('#merge').checked, file1_more:$('#file1more').value}, 'Searching tags');
+};
+
+function renderScan(r){
+  scanRows = r.rows; scanOk = true; outDir = r.out_dir; excluded = new Set();
+  if(!$('#outdir').value){ $('#outdir').value = r.out_dir; save(); }
+  const nf = r.total - r.found;
+  $('#r1').innerHTML =
+    '<div class="stats">' +
+      (r.n_base ? '<span class="stat"><b>' + fmt(r.entries) + '</b>entries in File 2 (' + fmt(r.n_base) + ' base tag' + (r.n_base === 1 ? '' : 's') + ' expanded to siblings)</span>' : '') +
+      '<span class="stat"><b>' + fmt(r.total) + '</b>tags searched</span>' +
+      '<span class="stat ok"><b>' + fmt(r.found) + '</b>found</span>' +
+      '<span class="stat ' + (nf ? 'bad' : '') + '"><b>' + fmt(nf) + '</b>not found</span>' +
+      '<span class="stat"><b>' + fmt(r.n_sheets) + '</b>sheets read' + (r.n_books > 1 ? ' in ' + r.n_books + ' workbooks' : '') + '</span>' +
+    '</div>' +
+    '<div class="paths">Reports saved as <span class="mono">' + esc(r.report_txt) + '</span> and <span class="mono">' + esc(r.report_xlsx) + '</span> ' +
+    '<button class="link" type="button" id="open1">Open folder</button></div>' +
+    '<div class="tools"><input id="q1" type="text" placeholder="Filter tags" aria-label="Filter tags">' +
+    '<select id="f1" aria-label="Show"><option value="all">All tags</option><option value="found">Found</option><option value="missing">Not found</option></select></div>' +
+    '<div class="tablewrap"><table><thead><tr><th>Tag</th><th>Base tag (File 2)</th><th>Result</th><th>Sheet(s)</th><th>Description</th><th>Unit</th></tr></thead><tbody id="tb1"></tbody></table></div>';
+  $('#open1').onclick = () => api('/api/open-folder', {path:r.out_dir}).catch(e=>alert(e.message));
+  $('#q1').oninput = $('#f1').onchange = drawScan;
+  drawScan();
+  drawSel();
+}
+function drawScan(){
+  const q = $('#q1').value.trim().toLowerCase(), f = $('#f1').value;
+  $('#tb1').innerHTML = scanRows.filter(r => (f === 'all' || (f === 'found') === r.found) && (!q || r.tag.toLowerCase().includes(q)))
+    .map(r => '<tr><td class="mono">' + esc(r.tag) + '</td><td class="mono">' + esc(r.base) + '</td><td class="' + (r.found ? 'tag-ok' : 'tag-bad') + '">' + (r.found ? 'Found' : 'Not found') +
+      '</td><td>' + esc(r.sheets.join(', ')) + '</td><td>' + esc(r.desc) + '</td><td>' + esc(r.unit) + '</td></tr>').join('');
+}
+
+/* ---------- step 2: choose the tags ---------- */
+const selMode = () => document.querySelector('input[name=tagmode]:checked').value;
+// true when every character of pat appears in s in the same order (not necessarily next to each other)
+const subseq = (pat, s) => { let i = 0; for(let k = 0; k < s.length && i < pat.length; k++) if(s[k] === pat[i]) i++; return i === pat.length; };
+function drawSel(){
+  const found = scanRows.filter(r => r.found);
+  const some = selMode() === 'some';
+  $('#selalln').textContent = scanOk ? '(' + fmt(found.length) + ' tags)' : '';
+  $('#selbox').hidden = !some;
+  const oldWrap = $('#selpreview').querySelector('.tablewrap'), keepTop = oldWrap ? oldWrap.scrollTop : 0;
+  let pool = found, by = new Map(), none = [], missed = 0, entries = [];
+  if(some){
+    entries = [...new Set($('#seltext').value.split(/[\r\n,;]+/).map(s => s.trim()).filter(Boolean))];
+    const pats = entries.map(e => e.toLowerCase());
+    const exact = new Map(found.map(r => [r.tag.trim().toLowerCase(), r]));
+    entries.forEach((e, i) => {
+      const hits = exact.has(pats[i]) ? [exact.get(pats[i])] : found.filter(r => subseq(pats[i], r.tag.toLowerCase()));
+      if(!hits.length) none.push(e);
+      hits.forEach(r => { if(!by.has(r.tag)) by.set(r.tag, []); by.get(r.tag).push(e); });
+    });
+    pool = found.filter(r => by.has(r.tag));
+    missed = scanRows.filter(r => !r.found && pats.some(p => p === r.tag.trim().toLowerCase() || subseq(p, r.tag.toLowerCase()))).length;
+  }
+  const chosen = pool.filter(r => !excluded.has(r.tag));          // matches the user has not removed
+  const removed = found.filter(r => excluded.has(r.tag));          // tags the user removed
+  selTags = (!some && !removed.length) ? null : chosen.map(r => r.tag);
+  let h = '';
+  if(some && !entries.length){
+    h += '<div class="notice">Type at least one tag name, or part of a name.</div>';
+  } else if(scanOk){
+    h += '<div class="stats" role="status"><span class="stat ' + (chosen.length ? 'ok' : 'bad') + '"><b>' + fmt(chosen.length) + '</b>of ' + fmt(found.length) + ' found tags will be extracted</span>' +
+      (removed.length ? '<span class="stat"><b>' + fmt(removed.length) + '</b>removed by you</span>' : '') + '</div>';
+    if(some && none.length) h += '<div class="notice">No found tag matches: ' + none.map(e => '<span class="mono">' + esc(e) + '</span>').join(', ') + '</div>';
+    if(some && missed) h += '<div class="notice">' + fmt(missed) + ' more tag' + (missed === 1 ? '' : 's') + ' in your tag list also ' + (missed === 1 ? 'matches' : 'match') + ' but ' +
+      (missed === 1 ? 'was' : 'were') + ' not found in the workbook, so there is nothing to extract for ' + (missed === 1 ? 'it' : 'them') + '.</div>';
+  }
+  if(removed.length){
+    const SHOW = 40;
+    h += '<div class="notice"><b>Removed (' + fmt(removed.length) + '):</b> ' +
+      removed.slice(0, SHOW).map(r => '<span class="mono">' + esc(r.tag) + '</span> <button type="button" class="link" data-in="' + esc(r.tag) + '">Restore</button>').join(' &nbsp;·&nbsp; ') +
+      (removed.length > SHOW ? ' &nbsp;… and ' + fmt(removed.length - SHOW) + ' more' : '') +
+      ' &nbsp;·&nbsp; <button type="button" class="link" data-inall="1">Restore all</button></div>';
+  }
+  if(chosen.length){
+    const LIM = 500;
+    h += '<div class="tablewrap"><table><thead><tr><th>Tag</th><th>Description</th><th>Unit</th>' + (some ? '<th>Matched by</th>' : '') + '<th></th></tr></thead><tbody>' +
+      chosen.slice(0, LIM).map(r => { const m = by.get(r.tag) || [];
+        return '<tr><td class="mono">' + esc(r.tag) + '</td><td>' + esc(r.desc) + '</td><td>' + esc(r.unit) + '</td>' +
+          (some ? '<td class="mono">' + esc(m.slice(0, 3).join(', ') + (m.length > 3 ? ' +' + (m.length - 3) : '')) + '</td>' : '') +
+          '<td><button type="button" class="small" data-ex="' + esc(r.tag) + '" aria-label="Remove ' + esc(r.tag) + ' from the extraction">Remove</button></td></tr>'; }).join('') +
+      '</tbody></table></div>' +
+      (chosen.length > LIM ? '<div class="paths">Showing the first ' + LIM + ' of ' + fmt(chosen.length) + ' tags (the rest cannot be removed one by one here; use "Only some tags" to narrow the list). All ' + fmt(chosen.length) + ' will be extracted.</div>' : '');
+  }
+  $('#selpreview').innerHTML = h;
+  const newWrap = $('#selpreview').querySelector('.tablewrap');
+  if(newWrap) newWrap.scrollTop = keepTop;
+  refresh();
+}
+// Remove / Restore buttons in the step 2 list
+$('#selpreview').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if(!b) return;
+  const d = b.dataset;
+  let idx = -1;
+  if(d.ex !== undefined){
+    idx = [...$('#selpreview').querySelectorAll('button[data-ex]')].indexOf(b);
+    excluded.add(d.ex);
+  } else if(d.in !== undefined) excluded.delete(d.in);
+  else if(d.inall !== undefined) excluded.clear();
+  else return;
+  drawSel();
+  if(idx >= 0){        // keep the keyboard focus on the same row after the tag disappears
+    const left = $('#selpreview').querySelectorAll('button[data-ex]');
+    if(left.length) left[Math.min(idx, left.length - 1)].focus();
+  }
+});
+document.querySelectorAll('input[name=tagmode]').forEach(i => i.addEventListener('change', drawSel));
+$('#seltext').addEventListener('input', drawSel);
+
+/* ---------- step 3: extract ---------- */
+$('#btnExtract').onclick = () => {
+  const re = /^\s*\d{1,2}[-\/.]\d{1,2}[-\/.]\d{4}(\s+\d{1,2}:\d{2}(:\d{2})?)?\s*$/;
+  const useRange = $('#userange').checked, st = $('#tstart').value, en = $('#tend').value;
+  $('#r2').innerHTML = '';
+  if(selTags !== null && !selTags.length){ $('#r2').innerHTML = '<div class="err">No tags are chosen. Pick some in step 2, or choose "All the found tags".</div>'; return; }
+  if(useRange){
+    const bad = m => { $('#r2').innerHTML = '<div class="err">' + m + '</div>'; };
+    if(!st.trim() && !en.trim()) return bad('Enter a start and/or an end timestamp as dd-mm-yyyy hh:mm:ss, or untick the option to extract all the data.');
+    if(st.trim() && !re.test(st)) return bad('Enter the start as dd-mm-yyyy hh:mm:ss, for example 15-03-2026 08:30:00, or leave it empty.');
+    if(en.trim() && !re.test(en)) return bad('Enter the end as dd-mm-yyyy hh:mm:ss, or leave it empty to go to the end of the data.');
+  }
+  startJob('/api/extract', {workers:+$('#workers').value, keep_empty:$('#keepempty').checked,
+    use_range:useRange, start:st, end:en, only_tags:selTags}, useRange ? 'Extracting from timestamp' : 'Extracting data');
+};
+
+function renderOut(target, r){
+  const withData = r.rows.filter(x => x[6] > 0).length, empty = r.rows.length - withData;
+  let h = '<div class="stats"><span class="stat ok"><b>' + fmt(withData) + '</b>tags with data</span>' +
+    (empty ? '<span class="stat bad"><b>' + fmt(empty) + '</b>with no data</span>' : '') +
+    '<span class="stat"><b>' + fmt(r.n_rows) + '</b>timestamp rows</span>' +
+    (r.dup_tags ? '<span class="stat"><b>' + fmt(r.dup_tags) + '</b>tag' + (r.dup_tags === 1 ? '' : 's') + ' with repeated timestamps</span>' : '') +
+    '<span class="stat"><b>' + fmt(r.files.length) + '</b>Excel file' + (r.files.length === 1 ? '' : 's') + '</span></div>';
+  if(r.warnings && r.warnings.length) h += '<div class="notice"><strong>Check these:</strong><br>' + r.warnings.map(esc).join('<br>') + '</div>';
+  h += '<div class="paths">Saved in <span class="mono">' + esc(r.out_dir) + '</span> <button class="link" type="button" data-open>Open folder</button><br>' +
+       (r.files.length ? 'Data: <span class="mono">' + r.files.map(esc).join(', ') + '</span><br>' : '') +
+       'Summary: <span class="mono">' + esc(r.summary_xlsx) + '</span></div>';
+  h += '<div class="tablewrap"><table><thead><tr><th>Tag</th><th>Column</th><th>Samples</th><th>First</th><th>Last</th><th>Repeated timestamps</th><th>Extra sheets</th></tr></thead><tbody>' +
+    r.rows.map(x => '<tr><td class="mono">' + esc(x[0]) + '</td><td class="mono">' + esc(x[5]) + '</td><td class="num">' + fmt(x[6]) + '</td><td>' + esc(x[7]) + '</td><td>' + esc(x[8]) + '</td><td class="num">' + (x[9] ? fmt(x[9]) : '') + '</td><td class="mono">' + esc(x[10]) + '</td></tr>').join('') +
+    '</tbody></table></div>';
+  $(target).innerHTML = h;
+  $(target).querySelector('[data-open]').onclick = () => api('/api/open-folder', {path:r.out_dir}).catch(e=>alert(e.message));
+}
+
+init();
+</script>
+</body>
+</html>
